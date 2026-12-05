@@ -91,6 +91,7 @@ Para encerrar: digite `sair` (ou `exit`/`quit`), ou pressione Ctrl+C / Ctrl+D.
 | `src/ingest.py` | Carrega o PDF (`PyPDFLoader`), divide em chunks de 1000 caracteres com overlap de 150 (`RecursiveCharacterTextSplitter`), gera embeddings (`OpenAIEmbeddings`) e salva no pgVector (`PGVector`) |
 | `src/search.py` | Monta a chain de RAG: busca os 10 chunks mais relevantes (`similarity_search_with_score(k=10)`), preenche o prompt do desafio e chama o `ChatOpenAI` |
 | `src/chat.py` | CLI em loop que recebe perguntas e exibe as respostas |
+| `src/config.py` | Configuração compartilhada: carrega o `.env`, valida as variáveis de ambiente e cria o `PGVector` usado tanto pela ingestão quanto pela busca (garante o mesmo modelo de embeddings e a mesma collection nos dois lados) |
 
 Fluxo da chain (LCEL):
 

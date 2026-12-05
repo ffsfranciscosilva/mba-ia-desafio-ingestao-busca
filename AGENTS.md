@@ -9,6 +9,7 @@ Stack: Python 3.12, LangChain, OpenAI (embeddings + LLM), PostgreSQL + pgVector 
 - `src/ingest.py`: carrega o PDF, divide em chunks, gera os embeddings e salva no pgVector. Recria a collection a cada execução (`pre_delete_collection=True`).
 - `src/search.py`: `search_prompt()` devolve a chain de RAG (busca k=10, monta o prompt e chama o `ChatOpenAI`). Com `question`, devolve a resposta direto; se a inicialização falhar, devolve `None`.
 - `src/chat.py`: CLI em loop (`PERGUNTA:` / `RESPOSTA:`).
+- `src/config.py`: carrega o `.env` (pela raiz do projeto), valida as variáveis (`require_env`) e cria o `PGVector` (`get_vector_store`) compartilhado pela ingestão e pela busca. Toda configuração do vector store deve ficar aqui.
 - `.env`: configuração e API key. Está no `.gitignore` e nunca deve ser commitado. O template é o `.env.example`.
 
 ## Executar

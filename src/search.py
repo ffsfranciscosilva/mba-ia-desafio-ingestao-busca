@@ -1,13 +1,12 @@
 import os
 
-from dotenv import load_dotenv
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import PromptTemplate
 from langchain_core.runnables import RunnableLambda
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_openai import ChatOpenAI
 from langchain_postgres import PGVector
 
-load_dotenv()
+from config import VECTOR_STORE_ENV_VARS, get_vector_store, require_env
 
 PROMPT_TEMPLATE = """
 CONTEXTO:
@@ -38,23 +37,6 @@ RESPONDA A "PERGUNTA DO USUÁRIO"
 
 TOP_K = 10
 
-REQUIRED_ENV_VARS = [
-    "OPENAI_API_KEY",
-    "OPENAI_EMBEDDING_MODEL",
-    "OPENAI_LLM_MODEL",
-    "DATABASE_URL",
-    "PG_VECTOR_COLLECTION_NAME",
-]
-
-
-def get_vector_store() -> PGVector:
-    return PGVector(
-        embeddings=OpenAIEmbeddings(model=os.getenv("OPENAI_EMBEDDING_MODEL")),
-        collection_name=os.getenv("PG_VECTOR_COLLECTION_NAME"),
-        connection=os.getenv("DATABASE_URL"),
-        use_jsonb=True,
-    )
-
 
 def build_context(store: PGVector, question: str) -> str:
     # Vetoriza a pergunta e busca os k chunks mais próximos (menor distância).
@@ -69,12 +51,8 @@ def search_prompt(question=None):
     resposta em texto). Com `question`, já executa e retorna a resposta.
     Retorna None se a inicialização falhar.
     """
-    missing = [var for var in REQUIRED_ENV_VARS if not os.getenv(var)]
-    if missing:
-        print(f"Variáveis de ambiente não definidas: {', '.join(missing)}")
-        return None
-
     try:
+        require_env(*VECTOR_STORE_ENV_VARS, "OPENAI_LLM_MODEL")
         store = get_vector_store()
         # temperature=0 deixa a resposta determinística em modelos que aceitam o
         # parâmetro; nos modelos gpt-5* o langchain-openai o ignora (só aceitam 1).
