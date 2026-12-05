@@ -1,47 +1,44 @@
 # AGENTS.md
 
-Desafio do MBA em IA (Full Cycle): RAG que ingere `document.pdf` no PostgreSQL + pgVector e responde perguntas via CLI usando **somente** o conteúdo do PDF.
+MBA in AI challenge (Full Cycle): RAG over `document.pdf` using LangChain, OpenAI and PostgreSQL + pgVector. A CLI answers **only** from the PDF's content.
 
-Stack: Python 3.12, LangChain, OpenAI (embeddings + LLM), PostgreSQL + pgVector via Docker Compose.
+## Layout
 
-## Estrutura
+- `src/config.py`: loads `.env` from the project root and provides `require_env()` and `get_vector_store()`, the single place where `PGVector` is built (shared by ingest and search).
+- `src/ingest.py`: loads the PDF, splits it into chunks, embeds them and stores them. Each run recreates the collection.
+- `src/search.py`: `search_prompt()` returns the RAG chain. It returns the answer if given a `question`, or `None` if setup fails.
+- `src/chat.py`: interactive CLI loop.
+- `.env`: secrets and config, gitignored. Never commit it; `.env.example` is the template.
 
-- `src/ingest.py`: carrega o PDF, divide em chunks, gera os embeddings e salva no pgVector. Recria a collection a cada execução (`pre_delete_collection=True`).
-- `src/search.py`: `search_prompt()` devolve a chain de RAG (busca k=10, monta o prompt e chama o `ChatOpenAI`). Com `question`, devolve a resposta direto; se a inicialização falhar, devolve `None`.
-- `src/chat.py`: CLI em loop (`PERGUNTA:` / `RESPOSTA:`).
-- `src/config.py`: carrega o `.env` (pela raiz do projeto), valida as variáveis (`require_env`) e cria o `PGVector` (`get_vector_store`) compartilhado pela ingestão e pela busca. Toda configuração do vector store deve ficar aqui.
-- `.env`: configuração e API key. Está no `.gitignore` e nunca deve ser commitado. O template é o `.env.example`.
-
-## Executar
+## Run
 
 ```bash
-source venv/bin/activate          # ou use venv/bin/python
-pip install -r requirements.txt   # só na primeira vez
-docker compose up -d              # sobe o Postgres (container postgres_rag, porta 5432)
-python src/ingest.py              # ingestão: 67 chunks na collection do .env
-python src/chat.py                # chat interativo
+pip install -r requirements.txt   # first time, inside venv
+docker compose up -d              # Postgres (postgres_rag, port 5432)
+python src/ingest.py              # expect 67 chunks
+python src/chat.py
 ```
 
-Teste rápido sem o chat interativo: `cd src && ../venv/bin/python -c "from search import search_prompt; print(search_prompt('Qual o faturamento da Alfa Energia S.A.?'))"`
+Quick check: `cd src && ../venv/bin/python -c "from search import search_prompt; print(search_prompt('Qual o faturamento da Alfa Energia S.A.?'))"`
 
-## Parar
+## Stop
 
-- Chat: digite `sair` (ou `exit`/`quit`), ou use Ctrl+C / Ctrl+D.
-- Banco: `docker compose down` para parar e manter os dados; `docker compose down -v` para parar e **apagar** o volume. Depois de apagar, é preciso rodar `ingest.py` de novo.
+- Chat: `sair`/`exit`/`quit`, Ctrl+C or Ctrl+D.
+- DB: `docker compose down` keeps the data; `docker compose down -v` wipes it, so re-run `ingest.py` afterwards.
 
-## Requisitos fixos do desafio (não alterar)
+## Fixed by the challenge (do not change)
 
-- Chunks de 1000 caracteres com overlap de 150; busca com `similarity_search_with_score(query, k=10)`.
-- O texto do `PROMPT_TEMPLATE` em `src/search.py` é o do enunciado.
-- `docker-compose.yml` e a estrutura de arquivos foram fornecidos pelo desafio.
+- 1000-char chunks with 150 overlap; `similarity_search_with_score(query, k=10)`.
+- The `PROMPT_TEMPLATE` text in `src/search.py`.
+- `docker-compose.yml` and the required file structure.
 
-## Observações
+## Notes
 
-- Os modelos vêm do `.env` (`OPENAI_EMBEDDING_MODEL`, `OPENAI_LLM_MODEL`). Os modelos `gpt-5*` ignoram `temperature=0`.
-- O container `bootstrap_vector_ext` não cria a extensão `vector`, mas o `PGVector` a cria ao conectar.
-- Limitação conhecida: perguntas de agregação (contagens, somas) ficam incompletas com k=10. Está documentado no README.
+- Models come from `.env` (`OPENAI_EMBEDDING_MODEL`, `OPENAI_LLM_MODEL`). `gpt-5*` models ignore `temperature=0`.
+- `bootstrap_vector_ext` doesn't create the `vector` extension; `PGVector` creates it on connect.
+- Aggregate questions (counts, sums) are incomplete with k=10; see README.
 
-## Convenções
+## Conventions
 
-- Commits em português, no formato Conventional Commits (`feat:`, `docs:`, `fix:`).
-- O trabalho é feito na branch `develop`; a `main` recebe as mudanças via PR no fork (`origin`). O `upstream` é o repositório original da Full Cycle.
+- Commit messages in Portuguese, Conventional Commits (`feat:`, `docs:`, `refactor:`).
+- Work on `develop` and merge into `main` via PR on the fork (`origin`). `upstream` is the original Full Cycle repo.
