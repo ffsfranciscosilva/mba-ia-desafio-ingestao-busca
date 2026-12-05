@@ -1,5 +1,122 @@
 # Ingestão e Busca Semântica com LangChain e Postgres
 
+Sistema de RAG (Retrieval-Augmented Generation) que ingere um PDF em um banco PostgreSQL com pgVector e responde perguntas via linha de comando usando **somente** o conteúdo do documento.
+
+Implementado com **OpenAI** (embeddings + LLM), **LangChain** e **PostgreSQL + pgVector**.
+
+## Como executar
+
+### Pré-requisitos
+
+- Python 3.12+
+- Docker e Docker Compose
+- Uma API Key da OpenAI
+
+### 1. Clonar o repositório e criar o ambiente virtual
+
+```bash
+git clone <url-do-seu-fork>
+cd mba-ia-desafio-ingestao-busca
+
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+### 2. Configurar as variáveis de ambiente
+
+Copie o template e preencha os valores:
+
+```bash
+cp .env.example .env
+```
+
+| Variável | Exemplo | Descrição |
+|---|---|---|
+| `OPENAI_API_KEY` | `sk-...` | Sua chave da OpenAI |
+| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Modelo de embeddings (define a dimensão dos vetores: 1536) |
+| `OPENAI_LLM_MODEL` | `gpt-5-nano` | Modelo de chat usado para responder |
+| `DATABASE_URL` | `postgresql+psycopg://postgres:postgres@localhost:5432/rag` | Conexão com o Postgres (driver psycopg 3) |
+| `PG_VECTOR_COLLECTION_NAME` | `documento_pdf` | Nome da collection onde os vetores são salvos |
+| `PDF_PATH` | `document.pdf` | Caminho do PDF (relativo à raiz do projeto ou absoluto) |
+
+As variáveis `GOOGLE_*` não são usadas nesta implementação.
+
+### 3. Subir o banco de dados
+
+```bash
+docker compose up -d
+```
+
+### 4. Executar a ingestão do PDF
+
+```bash
+python src/ingest.py
+```
+
+Saída esperada:
+
+```
+PDF carregado: 34 páginas
+Chunks gerados: 67
+Ingestão concluída: 67 chunks salvos na collection 'documento_pdf'.
+```
+
+A ingestão pode ser executada novamente sem duplicar dados: a collection é apagada e recriada a cada execução. Na primeira execução, a mensagem `Collection not found` é apenas um aviso da biblioteca e pode ser ignorada.
+
+### 5. Rodar o chat
+
+```bash
+python src/chat.py
+```
+
+```
+Faça sua pergunta (digite 'sair' para encerrar):
+
+PERGUNTA: Qual o faturamento da Alfa Energia S.A.?
+RESPOSTA: R$ 722.875.391,46
+
+---
+
+PERGUNTA: Qual é a capital da França?
+RESPOSTA: Não tenho informações necessárias para responder sua pergunta.
+```
+
+Para encerrar: digite `sair` (ou `exit`/`quit`), ou pressione Ctrl+C / Ctrl+D.
+
+## Estrutura e funcionamento
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `src/ingest.py` | Carrega o PDF (`PyPDFLoader`), divide em chunks de 1000 caracteres com overlap de 150 (`RecursiveCharacterTextSplitter`), gera embeddings (`OpenAIEmbeddings`) e salva no pgVector (`PGVector`) |
+| `src/search.py` | Monta a chain de RAG: busca os 10 chunks mais relevantes (`similarity_search_with_score(k=10)`), preenche o prompt do desafio e chama o `ChatOpenAI` |
+| `src/chat.py` | CLI em loop que recebe perguntas e exibe as respostas |
+
+Fluxo da chain (LCEL):
+
+```
+pergunta → busca k=10 no pgVector → {contexto, pergunta} → PromptTemplate → ChatOpenAI → StrOutputParser → resposta
+```
+
+## Decisões de implementação
+
+- **Modelos via `.env`**: nenhum modelo fica fixo no código, para permitir trocar de modelo sem alterar os scripts.
+- **Ingestão idempotente**: `pre_delete_collection=True` recria a collection a cada ingestão, evitando chunks duplicados (que poluiriam os resultados da busca).
+- **Metadados enxutos**: cada chunk guarda apenas `source` e `page`.
+- **`temperature=0`**: torna as respostas determinísticas em modelos que aceitam o parâmetro. Os modelos `gpt-5*` só aceitam `temperature=1`, e nesse caso o `langchain-openai` ignora o valor.
+- **Score sem corte**: os scores da busca não são usados como filtro; a recusa de perguntas fora do contexto fica a cargo do prompt.
+- **Robustez do chat**: erros de rede/API durante uma pergunta são exibidos sem encerrar o chat; falhas de inicialização (variável ausente, banco fora do ar) são reportadas antes de o chat começar.
+- **Extensão `vector`**: o `PGVector` executa `CREATE EXTENSION IF NOT EXISTS vector` ao conectar, então a extensão é criada mesmo que o container `bootstrap_vector_ext` não a crie.
+
+## Limitações conhecidas
+
+- **Perguntas de agregação**: o sistema responde bem a perguntas pontuais (*"Qual o faturamento da empresa X?"*), mas não a perguntas que exigem o documento inteiro, como contagens, somas ou rankings. Com `k=10`, apenas 10 dos 67 chunks (~15% do PDF) chegam ao modelo, e ele responde com base nesse recorte. Exemplo: para *"Quantas empresas foram fundadas em 1931?"* o sistema respondeu **3**, mas o PDF contém **13**. Essa é uma limitação da arquitetura de RAG por similaridade com `k` fixo, não do código.
+- **Troca do modelo de embeddings**: modelos diferentes geram vetores de dimensões diferentes, e a busca falha se a pergunta e os chunks forem vetorizados com modelos distintos. Ao trocar `OPENAI_EMBEDDING_MODEL`, execute `python src/ingest.py` novamente: como a collection é recriada a cada ingestão, todos os vetores passam a usar o novo modelo. Para recomeçar do zero, apague o volume do banco (`docker compose down -v`).
+
+---
+
+# Enunciado do desafio
+
 ## Objetivo
 
 Você deve entregar um software capaz de:
